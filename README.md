@@ -1,5 +1,9 @@
 # Sal-Kal · סל קל
 
+> **This fork** (household use, Kfar Saba and Hod HaSharon): "My area" by towns, club and non-club prices side by
+> side, camera barcode scan, photo and plain-words search with Claude (optional), a cart shared between two phones.
+> Hebrew install guide for the home computer: **[INSTALL-HE.md](INSTALL-HE.md)**.
+
 **What your cart costs at the supermarket chains near you.** Sal-Kal prices a whole shopping cart at every Israeli
 supermarket chain that publishes its prices, within your chosen distance, or along your way to work, and shows where it costs least.
 Live at **[sal-kal.com](https://sal-kal.com)**.
