@@ -180,6 +180,10 @@ r = engine.compare(c, cart, {"club": True})
 k = line("Shufersal", KINDER, r)
 assert k["cost"] == 4.0 and k["promo"]["description"] == "מועדון קינדר ב 4" and k["promo"]["club"], k
 assert set(k["deals_not_counted"]) == {"קינדר 2 ב 8", "קינדר ב 3"}, k
+# both prices side by side, whichever the setting: without club deals and with the store's own club
+assert k["cost_club"] == 4.0 and k["cost_plain"] > 4.0 and k["club_promo"]["description"] == "מועדון קינדר ב 4", k
+k0 = line("Shufersal", KINDER, res)
+assert k0["cost"] == k0["cost_plain"] == k["cost_plain"] and k0["cost_club"] == 4.0, k0
 
 # a store whose deal file is out of date: its deals are listed, not counted
 c.execute("UPDATE stores SET promo_full_ts=? WHERE chain_id=?", (OLD, A))

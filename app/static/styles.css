@@ -2071,3 +2071,8 @@ input[type="checkbox"]:not([switch]):disabled { opacity: .45; cursor: not-allowe
 .town-chip button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .town-add input { min-height: 38px; border-radius: 999px; border: 1px dashed var(--accent-edge); padding: 0 12px;
   background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; width: 150px; }
+
+/* the other price: with the club's deals / without them, beside the counted one */
+.club-alt { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.club-alt b { color: var(--ink); }
+td .club-alt, li .club-alt { font-size: 12px; }

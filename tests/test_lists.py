@@ -56,6 +56,10 @@ assert server.deal_pct(c, False) is not pct                        # a new deals
 assert all(k[0] == 2 for k in server._deal_pct)                    # the old tables are let go
 
 # the list cache: the same list until something it depends on changes
+# (this fork defaults club on, so start this check explicitly without club prices)
+c.execute("UPDATE users SET prefs=? WHERE id=1", (json.dumps({"club": False}),))
+c.commit()
+server._user.set(auth.user_row(c, 1))
 server._lists.clear()
 r1 = server.browse(terms="חלב")
 assert {p["key"] for p in r1["products"]} == {MILK, SOAP} and r1["deal_n"] == 1

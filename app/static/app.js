@@ -51,7 +51,7 @@ async function api(path, opts = {}) {
 const S = {
   cart: { id: null, name: t('Weekly shop'), items: [] },  // items: [{key, qty, name}]
   meta: {},           // product key -> {name, manufacturer, is_weighted, min, max, stores}
-  prefs: { mode: 'store', club: false, home: null, max_km: null, work: null, area: 'home', travel: 'car', detour_km: null,
+  prefs: { mode: 'store', club: true, home: null, max_km: null, work: null, area: 'home', travel: 'car', detour_km: null,
            places: [], at: null, from: null, to: null, towns: [] },
   result: null,       // last /api/compare response for the current basket + prefs
   cartsLoaded: false, // the account's carts have arrived (until then: skeletons, never "empty")
@@ -66,6 +66,17 @@ const delivery = () => S.prefs.mode === 'delivery';
 const view = c => delivery() ? c.online : c.in_store;
 // what this chain costs: confirmed lines only (online: with the delivery fee). Nothing is ever estimated.
 const paid = c => delivery() ? (c.online.delivered ?? c.online.total) : c.in_store.total;
+// the other price beside the counted one: with club deals when the setting leaves them out, without them when it
+// counts them (null when the club changes nothing here)
+const otherClub = v => {
+  if (!v || v.total_club == null || v.total_plain == null || v.total_plain - v.total_club < 0.005) return null;
+  return S.prefs.club ? { label: t('Without club'), total: v.total_plain } : { label: t('With club'), total: v.total_club };
+};
+const clubNote = v => { const o = otherClub(v); return o ? `<span class="club-alt">${esc(o.label)} <b class="num">${money(o.total)}</b></span>` : ''; };
+const lineClub = l => {
+  if (l?.status !== 'ok' || l.cost_club == null || l.cost_plain - l.cost_club < 0.005) return '';
+  return `<small class="club-alt">${esc(S.prefs.club ? t('Without club') : t('With club'))} ${money(S.prefs.club ? l.cost_plain : l.cost_club)}</small>`;
+};
 // every compared (barcode) product has a confirmed price here; produce is never compared
 const full = c => !!(view(c)?.complete ?? c.complete);
 const nCompared = (r = S.result) => r?.n ?? 0;
@@ -1072,7 +1083,7 @@ function storeCardHTML(v, d, h) {
     : d?.route?.way ? wayStopText(d.route, v) : d?.route ? t('{n} km by road', { n: d.route.km }) : t('{d} away', { d: kmText(v.distance_km) });
   return `<div class="sc-head">
       <div><p class="sc-chain">${esc(cn(v.chain))}${brand ? ` · ${bdi(brand)}` : ''}${isBest ? ` <em>${t('Cheapest')}</em>` : ''}</p><p class="sc-branch">${bdi(storeName(v))}${v.last_price_ts ? ` · <span class="muted">${pricesFrom(v.last_price_ts)}</span>` : ''}</p></div>
-      ${n ? `<p class="sc-total"><span class="num">${money(v.total)}</span>
+      ${n ? `<p class="sc-total"><span class="num">${money(v.total)}</span>${clubNote(v)}
         <small>${!v.complete ? t('{a} of {n} products here', { a: v.covered, n }) : n === 1 ? t('for your product') : t('all {n} products', { n })}</small></p>` : ''}
     </div>
     <ul class="sc-rows">
@@ -1744,7 +1755,7 @@ async function fillDrive(root = $('#results')) {
 function facts(c, skipHeadline) {
   const o = c.online, s = c.in_store, out = [], n = nCompared();
   const of = v => v.complete || !n ? '' : ` · ${t('{a} of {n}', { a: v.covered, n })}`;  // a total over only some products says so
-  if (s && !(skipHeadline && !delivery())) out.push([t('In store'), money(s.total) + of(s)]);
+  if (s && !(skipHeadline && !delivery())) out.push([t('In store'), money(s.total) + of(s) + clubNote(s)]);
   if (!o) { out.push(['', t('No online shop in the price files'), true]); return out; }
   out.push([t('Groceries online'), money(o.total) + of(o)]);
   if (!o.area_confirmed) out.push(['', t('Delivery area not confirmed'), true]);
@@ -1779,7 +1790,7 @@ function lineRow(l) {
       + (l.promo.club ? ` <span class="chip">${t('Club')}</span>` : '') : '')
     + (l.deals_more?.length ? ' ' + dealsMore(l) : '') + (l.deals_not_counted?.length ? ' ' + notCounted(l) : '');
   return `<tr><td class="l-name">${name}<small>${fmtQty(l.qty, kg)} × ${money(l.price)}${chips}</small>${shelf ? `<small class="shelf">${shelf}</small>` : ''}</td>
-    <td class="l-cost${l.promo ? ' promo' : ''}">${l.promo ? `<s>${money(l.full)}</s>` : ''}${money(l.cost)}</td></tr>`;
+    <td class="l-cost${l.promo ? ' promo' : ''}">${l.promo ? `<s>${money(l.full)}</s>` : ''}${money(l.cost)}${lineClub(l)}</td></tr>`;
 }
 // produce: never in a total; this store's own item, or items with the same name, for you to judge
 function ncRow(l) {
@@ -2139,7 +2150,7 @@ function renderSbs() {
       if (l.status === 'unconfirmed') return `<td class="n unc">${money(l.full ?? l.price * it.qty)}<small>${unconfText(l)} · ${t('Not counted')}</small></td>`;
       const best = differ && l.cost - lo < 0.005;
       if (best) wins[j]++;
-      return `<td class="n${best ? ' best' : ''}">${money(l.cost)}${moveTag(cols[j], l)}${l.promo ? `<small class="promo" dir="auto">${esc(l.promo.description || t('deal'))}</small>` : ''}${l.deals_more?.length ? `<small class="more">${l.deals_more.map(dealMoreText).join(' · ')}</small>` : ''}${l.deals_not_counted?.length ? `<small title="${esc(l.deals_not_counted.join(' · '))}">${t('Deal not counted')}</small>` : ''}</td>`;
+      return `<td class="n${best ? ' best' : ''}">${money(l.cost)}${lineClub(l)}${moveTag(cols[j], l)}${l.promo ? `<small class="promo" dir="auto">${esc(l.promo.description || t('deal'))}</small>` : ''}${l.deals_more?.length ? `<small class="more">${l.deals_more.map(dealMoreText).join(' · ')}</small>` : ''}${l.deals_not_counted?.length ? `<small title="${esc(l.deals_not_counted.join(' · '))}">${t('Deal not counted')}</small>` : ''}</td>`;
     }).join('')}</tr>`;
   }).join('');
   const doneCols = cols.filter(full), low = doneCols.length ? Math.min(...doneCols.map(paid)) : null;

@@ -30,7 +30,8 @@ except ImportError:  # the indexer needs lxml; these two don't
         s = re.sub(r"\d+", " ", s)
         return " ".join(s.split()).strip().lower()
 
-DEFAULT_PREFS = {"club": False, "mode": "store", "home": None, "max_km": None}
+# this fork: the household belongs to the chains' clubs, so club deals count by default (both prices are shown)
+DEFAULT_PREFS = {"club": True, "mode": "store", "home": None, "max_km": None}
 SHARED_PRODUCE = re.compile(r"^729000000\d{4}$")  # chains reuse these codes for their own produce and bags
 
 
@@ -122,6 +123,11 @@ def deal_cap(pr, memo=None):
             memo[k] = said
     caps = [float(c) for c in (pr.get("max_qty"), said) if c and float(c) > 0]
     return min(caps) if caps else None
+
+
+def is_club_deal(pr):
+    """A deal for club members only: flagged in the file, or said in its text ("מבצע מועדון")."""
+    return bool(pr.get("club_only")) or "מועדון" in (pr.get("description") or "")
 
 
 def price_line(price, qty, promos, club=False, memo=None, deals_ok=True):
@@ -400,11 +406,10 @@ def compare(con, items, prefs=None, now_int=None, overrides=None, way=None):
     promos = defaultdict(lambda: defaultdict(list))
     priced = fresh  # every store priced below
     if compared and priced:
-        club_clause = "" if club else "AND pr.club_only=0"
+        # club deals are always read: each line is priced with them (club members) and without them, side by side;
+        # the ranking follows the account's club setting.
         # staff discounts ("הנחת עובד") are in the files but aren't open to shoppers
-        club_clause += " AND coalesce(pr.description, '') NOT LIKE '%עובד%'"
-        if not club:  # some chains mark club deals only in the text ("מבצע מועדון")
-            club_clause += " AND coalesce(pr.description, '') NOT LIKE '%מועדון%'"
+        club_clause = " AND coalesce(pr.description, '') NOT LIKE '%עובד%'"
         pf, pargs = "", []
         if 2 * len(priced) < len(stores):
             pf = f" AND (pi.chain_id || '/' || pi.store_id) IN ({ph(priced)})"
@@ -432,6 +437,7 @@ def compare(con, items, prefs=None, now_int=None, overrides=None, way=None):
         chain, store = sk
         deals_ok = (stores[sk]["promo_full_ts"] or 0) >= cutoff
         lines, total, covered, missing = [], 0.0, 0, []
+        total_plain = total_club = 0.0
         def trusted(key):
             if (sk, key) in new:  # priced after the last full check: within range of its typical price, or not yet
                 return _within(prices[sk][key], (products.get(key) or {}).get("median"))
@@ -470,18 +476,27 @@ def compare(con, items, prefs=None, now_int=None, overrides=None, way=None):
             elif (sk, k) not in new and (k, chain, store) in price_flags:
                 line.update(status="unconfirmed", reason="price", median=price_flags[(k, chain, store)])
             else:
-                cost, promo, not_counted, more = price_line(p, q, promos[sk].get(k, []), club, memo, deals_ok)
+                every = promos[sk].get(k, [])
+                plain = [pr for pr in every if not is_club_deal(pr)]
+                c_cost, c_promo, c_nc, c_more = price_line(p, q, every, True, memo, deals_ok)
+                p_cost, p_promo, p_nc, p_more = price_line(p, q, plain, False, memo, deals_ok)
+                cost, promo, not_counted, more = (c_cost, c_promo, c_nc, c_more) if club else (p_cost, p_promo, p_nc, p_more)
                 cost = round(cost, 2)
                 total += cost
+                total_plain += round(p_cost, 2)
+                total_club += round(c_cost, 2)
                 covered += 1
-                line.update(status="ok", cost=cost, deals_not_counted=not_counted, deals_more=more,
-                            promo={"description": promo.get("description"), "club": bool(promo.get("club_only")),
-                                   "ends": promo.get("end_ts")} if promo else None)
+                line.update(status="ok", cost=cost, cost_plain=round(p_cost, 2), cost_club=round(c_cost, 2),
+                            deals_not_counted=not_counted, deals_more=more,
+                            promo={"description": promo.get("description"), "club": is_club_deal(promo),
+                                   "ends": promo.get("end_ts")} if promo else None,
+                            club_promo={"description": c_promo.get("description"), "ends": c_promo.get("end_ts")}
+                            if c_promo and is_club_deal(c_promo) and c_cost < p_cost - 0.005 else None)
             if line["status"] != "ok":
                 missing.append(k)
             lines.append(line)
-        return {"total": round(total, 2), "covered": covered, "missing": missing, "complete": n > 0 and covered == n,
-                "lines": lines}
+        return {"total": round(total, 2), "total_plain": round(total_plain, 2), "total_club": round(total_club, 2),
+                "covered": covered, "missing": missing, "complete": n > 0 and covered == n, "lines": lines}
 
     names = {r["chain_id"]: r["name_he"] for r in con.execute("SELECT chain_id, name_he FROM chains")}
 
@@ -662,6 +677,7 @@ def _within(price, median):
 
 def _slim(e):
     out = {k: e.get(k) for k in ("chain_id", "store_id", "name", "address", "city", "store_type", "total",
+                                 "total_plain", "total_club",
                                  "covered", "missing", "complete", "last_price_ts", "distance_km", "lat", "lon",
                                  "precision", "brand")}
     if "at_km" in e:  # on my way
