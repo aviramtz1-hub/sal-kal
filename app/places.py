@@ -231,6 +231,16 @@ def town(code):
     return {"code": r[0], "name": r[1], "en": r[2], "streets": r[3]} if r else None
 
 
+def town_names(codes):
+    """CBS code -> Hebrew name, for the given codes (my area's chips)."""
+    ready()
+    codes = [int(x) for x in codes][:20]
+    if not codes:
+        return {}
+    rows = con().execute(f"SELECT code, name FROM towns WHERE code IN ({','.join('?' * len(codes))})", codes)
+    return {r[0]: r[1] for r in rows}
+
+
 def towns(q, limit=12):
     """Towns whose Hebrew or English name matches what's typed; whole-name prefix first, then bigger towns (more
     streets) first. Empty query: the biggest towns."""

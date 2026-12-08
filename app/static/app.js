@@ -52,7 +52,7 @@ const S = {
   cart: { id: null, name: t('Weekly shop'), items: [] },  // items: [{key, qty, name}]
   meta: {},           // product key -> {name, manufacturer, is_weighted, min, max, stores}
   prefs: { mode: 'store', club: false, home: null, max_km: null, work: null, area: 'home', travel: 'car', detour_km: null,
-           places: [], at: null, from: null, to: null },
+           places: [], at: null, from: null, to: null, towns: [] },
   result: null,       // last /api/compare response for the current basket + prefs
   cartsLoaded: false, // the account's carts have arrived (until then: skeletons, never "empty")
   comparing: false,   // a /api/compare is on its way
@@ -870,37 +870,78 @@ $('#map-info').addEventListener('click', e => { const b = e.target.closest('[dat
 // around home or on my way: one switch on the map (on my way needs a work address first: the sheet asks for it)
 const ICO_AREA = {
   home: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9.2 10 4l6.5 5.2M5.5 8v7.5h9V8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  towns: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5 8.5 3.5l3 1.5 4.5-1.5v11l-4.5 1.5-3-1.5L4 16.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3.5v11M11.5 5v11" stroke="currentColor" stroke-width="1.4"/></svg>',
   route: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="15" r="2.2" fill="currentColor"/><circle cx="15" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6.9 13.6c2.2-1.3 1.2-4.2 3.6-5.2 1.3-.6 2.3-.4 3-1.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="2.2 2.4"/></svg>',
 };
 // above the map, on the home page and at checkout: around a place | on the way, and which places
 const RADII_KM = [1, 2, 3, 5, 10, 20, null];
+// "my area": a set of towns (CBS codes); this fork starts with Kfar Saba + Hod HaSharon (their industrial zones,
+// Sharonim and Atir Yeda are inside the two towns, so they count)
+const DEFAULT_TOWNS = [6900, 9700];
+const townNames = {};
+const myTowns = () => (S.prefs.towns && S.prefs.towns.length ? S.prefs.towns : DEFAULT_TOWNS);
+async function loadTownNames() {
+  const miss = myTowns().filter(c => !(c in townNames));
+  if (!miss.length) return;
+  const got = await api(`/api/places/town-names?codes=${miss.join(',')}`).catch(() => ({}));
+  for (const c of miss) townNames[c] = got[c] || String(c);
+  renderWhere();
+}
+function townsRow() {
+  const chips = myTowns().map(c => `<span class="town-chip">${esc(townNames[c] || '…')}<button type="button" data-town-del="${c}" aria-label="${esc(t('Remove'))}">×</button></span>`).join('');
+  return `<div class="where-row towns">${chips}<span class="town-add"><input type="search" data-town-q list="town-list" placeholder="${esc(t('Add a town…'))}" autocomplete="off"><datalist id="town-list"></datalist></span></div>`;
+}
 const placeOptions = cur => placesOf().map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(placeLabel(x))}</option>`).join('')
   + `<option value="+">${esc(t('Add a place…'))}</option>`;
 function renderWhere() {
-  const el = $('#where'), pl = placesOf(), way = S.prefs.area === 'route';
+  const el = $('#where'), pl = placesOf(), way = S.prefs.area === 'route', mine = S.prefs.area === 'towns';
   el.hidden = !pl.length;
   if (!pl.length) { el.innerHTML = ''; return; }
   const sel = (k, inner, label, cls = '') => `<label class="wsel${cls}"><span class="ws-k">${label}</span><select data-sel="${k}">${inner}</select></label>`;
   const km = RADII_KM.map(r => `<option value="${r ?? ''}"${(S.prefs.max_km ?? null) === r ? ' selected' : ''}>${r ? t('{n} km', { n: r }) : t('Any distance')}</option>`).join('');
   const off = detourOpts().map(d => `<option value="${d}"${Math.abs(detour() - d) < 1e-9 ? ' selected' : ''}>${detourText(d)}</option>`).join('');
   const how = Object.entries(TRAVEL).map(([k, [label]]) => `<option value="${k}"${(S.prefs.travel || 'car') === k ? ' selected' : ''}>${t(label)}</option>`).join('');
-  const pick = !way ? `<div class="where-row">${sel('at', placeOptions(S.prefs.at), t('Around'), ' place')}${sel('km', km, t('Within'))}</div>`
+  if (mine) loadTownNames();
+  const pick = mine ? townsRow() : !way ? `<div class="where-row">${sel('at', placeOptions(S.prefs.at), t('Around'), ' place')}${sel('km', km, t('Within'))}</div>`
     : pl.length < 2 ? `<div class="where-row"><button type="button" class="pill new-btn" data-add-place><span class="plus" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 5v10M5 10h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>${t('Add a second place')}</button></div>`
     : `<div class="where-row trip">${sel('from', placeOptions(S.prefs.from), t('From'), ' place')}
         <button type="button" class="where-swap" data-swap aria-label="${esc(t('Swap'))}" title="${esc(t('Swap'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h11.5M12.5 4l3 3-3 3M16 13H4.5M7.5 10l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         ${sel('to', placeOptions(S.prefs.to), t('To'), ' place')}</div>
       <div class="where-row">${sel('travel', how, TRAVEL[S.prefs.travel || 'car'][1], ' ico')}${sel('detour', off, t('Off the way'))}</div>`;
   el.innerHTML = `<div class="seg where-mode" role="radiogroup" aria-label="${esc(t('Where to look'))}">
-      <button type="button" role="radio" data-area="home" aria-checked="${!way}">${ICO_AREA.home}<span>${t('Around a place')}</span></button>
+      <button type="button" role="radio" data-area="towns" aria-checked="${mine}">${ICO_AREA.towns}<span>${t('My area')}</span></button>
+      <button type="button" role="radio" data-area="home" aria-checked="${!way && !mine}">${ICO_AREA.home}<span>${t('Around a place')}</span></button>
       <button type="button" role="radio" data-area="route" aria-checked="${way}">${ICO_AREA.route}<span>${t('On the way')}</span></button></div>
     <div class="where-pick">${pick}</div>`;
 }
 $('#where').addEventListener('click', e => {
   const a = e.target.closest('[data-area]');
-  if (a) { if ((a.dataset.area === 'route') !== (S.prefs.area === 'route')) { haptic('select'); setPrefs({ area: a.dataset.area }); } return; }
+  if (a) {
+    if (a.dataset.area !== (S.prefs.area || 'home')) {
+      haptic('select');
+      setPrefs(a.dataset.area === 'towns' ? { area: 'towns', towns: myTowns() } : { area: a.dataset.area });
+    }
+    return;
+  }
+  const del = e.target.closest('[data-town-del]');
+  if (del) { haptic('select'); setPrefs({ towns: myTowns().filter(c => c !== +del.dataset.townDel) }); return; }
   if (e.target.closest('[data-swap]')) { haptic('select'); setPrefs({ from: S.prefs.to, to: S.prefs.from }); return; }
   if (e.target.closest('[data-add-place]')) openLocation('add');
 });
+let townHits = [];
+$('#where').addEventListener('input', debounce(async e => {
+  const q = e.target.closest('[data-town-q]'); if (!q) return;
+  const v = q.value.trim();
+  const hit = townHits.find(x => x.name === v);
+  if (hit) {  // picked from the list
+    townNames[hit.code] = hit.name;
+    if (!myTowns().includes(hit.code)) { haptic('select'); setPrefs({ towns: [...myTowns(), hit.code] }); }
+    return;
+  }
+  townHits = v ? await api(`/api/places/towns?q=${encodeURIComponent(v)}`).catch(() => []) : [];
+  const dl = $('#town-list');
+  if (dl) dl.innerHTML = townHits.map(x => `<option value="${esc(x.name)}">`).join('');
+}, 250));
 $('#where').addEventListener('change', e => {
   const s = e.target.closest('select[data-sel]'); if (!s) return;
   const k = s.dataset.sel, v = s.value;
@@ -2146,7 +2187,7 @@ function setPrefs(p) {
   const places = 'places' in p;
   if (places) { savingPlaces++; compareSeq++; } else compareNow();
   if (document.body.dataset.view === 'product' && S.product) openProduct(S.product.p.key);
-  const where = ['home', 'max_km', 'work', 'area', 'travel', 'detour_km', 'places', 'at', 'from', 'to'].some(k => k in p);
+  const where = ['home', 'max_km', 'work', 'area', 'travel', 'detour_km', 'places', 'at', 'from', 'to', 'towns'].some(k => k in p);
   if (where || 'club' in p) lists.clear();  // lists carry prices near you and club deals
   if (where) { S.trip = null; S.sel = null; }
   return api('/api/settings', { method: 'PUT', body: { prefs: p } })

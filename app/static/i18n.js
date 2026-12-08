@@ -11,6 +11,7 @@ const locale = () => (LANG === 'he' ? 'he-IL' : 'en-GB');
 
 const HE = {
   // ---- your places: around one, or on the way between two
+  'My area': 'האזור שלי', 'Add a town…': 'הוספת עיר…',
   'Around a place': 'סביב מקום', 'On the way': 'בדרך', 'Around': 'סביב', 'Within': 'ברדיוס', 'From': 'מוצא', 'To': 'יעד',
   'Swap': 'החלפת כיוון', 'Off the way': 'סטייה', 'Add a place…': 'הוספת מקום…', 'Add a place': 'הוספת מקום',
   'Add a second place': 'הוספת מקום שני', 'Your places': 'המקומות שלך', 'Edit': 'עריכה', 'Name': 'שם',

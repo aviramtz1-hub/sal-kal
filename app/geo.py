@@ -293,6 +293,40 @@ def located(con):
     return out
 
 
+_towns_of = {}      # database + data signature -> {(chain, store): CBS code of its town}
+
+
+def store_towns(con):
+    """(chain_id, store_id) -> the CBS code of the store's town (store_town), for every store whose town can be told.
+    Used by "my area" (a set of towns, e.g. Kfar Saba + Hod HaSharon): a branch counts by its town, whatever its
+    distance from home, so a town's industrial zones and malls count too and a neighbour town's branch next door
+    doesn't."""
+    key = _sig(con)
+    hit = _towns_of.get(key)
+    if hit is not None:
+        return hit
+    tn = {r[0]: r[1] for r in con.execute("SELECT code, name FROM towns")} if _has_towns(con) else {}
+    index, brands = town_index(tn), _brands(con)
+    out = {}
+    for s in con.execute("SELECT chain_id, store_id, name, address, city FROM stores"):
+        code, _ = store_town(s, tn, index, brands.get(s["chain_id"], ""))
+        if code is not None:
+            out[(s["chain_id"], s["store_id"])] = code
+    if len(_towns_of) > 8:
+        _towns_of.clear()
+    _towns_of[key] = out
+    return out
+
+
+def area_filter(con, prefs):
+    """None when the account shops by distance (or on the way); else a set of (chain, store) in the account's towns
+    (prefs area == "towns", prefs towns = CBS codes)."""
+    if (prefs or {}).get("area") != "towns" or not prefs.get("towns"):
+        return None
+    want = {int(t) for t in prefs["towns"]}
+    return {sk for sk, code in store_towns(con).items() if code in want}
+
+
 def store_coords(con):
     """(chain_id, store_id) -> (lat, lon): every placed store, at its address or its town's point (see located)."""
     return {sk: (v[0], v[1]) for sk, v in located(con).items()}

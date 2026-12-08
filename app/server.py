@@ -768,6 +768,16 @@ def _doors(c, fresh=True):
         (trust.fresh_cutoff() if fresh else 0,)) if walk_in(r[0], r[2], r[3], r[4])}
 
 
+def _in_area(c, p):
+    """(chain, store), km from home -> the branch is in your area: one of your towns ("my area"), else within your
+    distance limit (15 km without one)."""
+    towns = geo.area_filter(c, p)
+    if towns is not None:
+        return lambda sk, d: sk in towns
+    max_km = p.get("max_km")
+    return lambda sk, d: d is not None and d <= float(max_km or 15)
+
+
 def _near_stores(c):
     """Branches you'd walk into, with their distance: inside your distance limit (15 km without one), like the map;
     on my way, the branches along the route with their distance off it. None when no home address is set.
@@ -780,15 +790,15 @@ def _near_stores(c):
     if way is not None:
         doors = _doors(c)
         return {sk: round(v[0], 1) for sk, v in way.items() if sk in doors}
-    k = (home["lat"], home["lon"], max_km, int(time.time() // 600))
+    k = (home["lat"], home["lon"], max_km, p.get("area"), tuple(p.get("towns") or ()), int(time.time() // 600))
     near = _near_cache.get(k)  # read once: another request may clear the cache
     if near is None:
-        doors = _doors(c)
+        doors, ok = _doors(c), _in_area(c, p)
         near = {}
         for sk, (lat, lon) in geo.store_coords(c).items():
             if sk in doors:  # web shops, apps' listings and warehouses have no door to walk into
                 d = geo.km(home["lat"], home["lon"], lat, lon)
-                if d <= float(max_km or 15):
+                if ok(sk, d):
                     near[sk] = round(d, 1)
         if len(_near_cache) > 200:  # one entry per address + distance in use
             _near_cache.clear()
@@ -1237,12 +1247,14 @@ def deals(kind: str = "biggest", keys: str = "", limit: int = 12, skip_basket: i
         kind = "mine"
     basket = tuple(sorted(mine()))[:500] if skip_basket else ()
     _, way = _way(c, p)
-    nearby = bool(home and max_km) or way is not None  # the nearby stores are joined below, current ones only
+    mine_only = geo.area_filter(c, p) is not None and bool(home)  # my towns
+    nearby = bool(home and max_km) or way is not None or mine_only  # the nearby stores are joined below, current ones only
     live, live_args, sig = _live_deals(c, stores=not nearby)
     checked, cutoff = _confirmed_through(c), trust.fresh_cutoff()
     fresh = {(r[0], r[1]) for r in c.execute("SELECT chain_id, store_id FROM stores WHERE last_price_ts >= ? AND promo_full_ts >= ?",
                                               (cutoff, cutoff))}
-    ck = (engine.get_setting(c, "deals_version", 0), kind, json.dumps(home), max_km, tuple(want), limit, sig, checked,
+    ck = (engine.get_setting(c, "deals_version", 0), kind, json.dumps(home), max_km, tuple(p.get("towns") or ())
+          if mine_only else None, tuple(want), limit, sig, checked,
           hash(frozenset(fresh)) if nearby else 0, basket,
           json.dumps([p.get("work"), p.get("travel"), _detour(p)]) if way is not None else None)
     hit = _deals_cache.get(ck)  # (deals stay right until, cards); read once: other threads may clear the cache
@@ -1257,8 +1269,9 @@ def deals(kind: str = "biggest", keys: str = "", limit: int = 12, skip_basket: i
         c.execute("CREATE TEMP TABLE IF NOT EXISTS near(chain_id TEXT, store_id INTEGER, PRIMARY KEY(chain_id, store_id))")
         c.execute("DELETE FROM near")
         doors = _doors(c)  # a web shop's deal isn't a deal near you
+        ok = _in_area(c, p)
         c.executemany("INSERT INTO near VALUES(?,?)", [sk for sk in coords if sk in fresh and sk in doors and (
-            sk in way if way is not None else dist(sk) <= float(max_km))])
+            sk in way if way is not None else ok(sk, dist(sk)))])
         join = "JOIN near n ON n.chain_id=d.chain_id AND n.store_id=d.store_id"
     if not p.get("club"):
         where.append("d.description NOT LIKE '%מועדון%'")
@@ -1358,7 +1371,7 @@ def stores_near(limit: int = 600):
         "SELECT chain_id, store_id, name, city FROM stores WHERE last_price_ts > 0")}
     brand = engine.brands(c)
     path, way = _way(c, p)
-    near = []
+    near, ok = [], _in_area(c, p)
     exact = geo.exact_stores(c)
     for sk, (lat, lon) in geo.store_coords(c).items():
         if sk not in info or sk not in doors:
@@ -1369,7 +1382,7 @@ def stores_near(limit: int = 600):
                 near.append((way[sk][0], sk, lat, lon, prec))
             continue
         d = geo.km(home["lat"], home["lon"], lat, lon)
-        if d <= float(max_km or 15):
+        if ok(sk, d):
             near.append((d, sk, lat, lon, prec))
     near.sort()
     out = {"home": home, "max_km": max_km, "total": len(near),
@@ -1423,6 +1436,16 @@ def _places_lists():
 @app.get("/api/places/towns")
 def places_towns(q: str = ""):
     return places.towns(q[:60])
+
+
+@app.get("/api/places/town-names")
+def places_town_names(codes: str = ""):
+    """{code: name} for comma-separated CBS codes (the towns of "my area")."""
+    try:
+        want = [int(x) for x in codes.split(",") if x.strip()][:20]
+    except ValueError:
+        raise HTTPException(422, "bad codes")
+    return {str(k): v for k, v in places.town_names(want).items()}
 
 
 @app.get("/api/places/streets")
@@ -1809,7 +1832,9 @@ def get_settings():
     return {"prefs": prefs(), "delivery": rows, "traffic": bool(engine.get_setting(c, "maps_key", None))}
 
 
-PREF_KEYS = {"home", "max_km", "club", "mode", "work", "area", "travel", "detour_km", "places", "at", "from", "to"}
+PREF_KEYS = {"home", "max_km", "club", "mode", "work", "area", "travel", "detour_km", "places", "at", "from", "to",
+             "towns"}
+MAX_TOWNS = 12
 
 
 def _clean_pref(k, v):
@@ -1826,7 +1851,14 @@ def _clean_pref(k, v):
     if k == "mode":
         return "delivery" if v == "delivery" else "store"
     if k == "area":
-        return "route" if v == "route" else "home"
+        return v if v in ("route", "towns") else "home"
+    if k == "towns":  # my area: CBS settlement codes (e.g. 6900 Kfar Saba, 9700 Hod HaSharon)
+        if not isinstance(v, list) or len(v) > MAX_TOWNS:
+            raise HTTPException(422, "bad towns")
+        try:
+            return sorted({int(t) for t in v if 0 < int(t) < 100000})
+        except (TypeError, ValueError):
+            raise HTTPException(422, "bad towns")
     if k == "travel":
         return v if v in commute.TRAVEL else "car"
     if k in ("at", "from", "to"):
@@ -1935,7 +1967,7 @@ def put_settings(body: dict = Body(...)):
             p["places"] = pl
         p.pop("home", None)
         p.pop("work", None)
-        for k in ("max_km", "club", "mode", "area", "travel", "detour_km"):  # around home, or on my way (home -> work)
+        for k in ("max_km", "club", "mode", "area", "travel", "detour_km", "towns"):  # around home, my towns, or on my way
             if k in p:
                 p[k] = _clean_pref(k, p[k])
         was, new = effective(old), effective({**old, **p})

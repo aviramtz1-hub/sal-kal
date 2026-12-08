@@ -334,8 +334,14 @@ def compare(con, items, prefs=None, now_int=None, overrides=None, way=None):
     def in_range(dist):  # stores not located yet can't be shown to be within range, so a distance cap hides them
         return max_km is None or (dist is not None and dist <= max_km)
 
-    def near(sk):  # on my way: along the route; otherwise within your distance of home
-        return sk in way if way is not None else in_range(loc[sk][0])
+    towns = geo.area_filter(con, prefs) if way is None else None
+
+    def near(sk):  # on my way: along the route; my towns: in one of them; otherwise within your distance of home
+        if way is not None:
+            return sk in way
+        if towns is not None:
+            return sk in towns
+        return in_range(loc[sk][0])
 
     delivery = delivery_table(con, overrides)
     physical = {sk for sk, st in stores.items() if _is_physical(st) and near(sk)}
