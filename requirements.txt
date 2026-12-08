@@ -2,3 +2,4 @@ fastapi>=0.110
 uvicorn>=0.29
 lxml>=5.2
 pillow>=10
+anthropic>=2.0  # this fork: photo and plain-words search (optional, needs ANTHROPIC_API_KEY)

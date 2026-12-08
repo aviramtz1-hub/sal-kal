@@ -1406,6 +1406,7 @@ function showList(r) {
   $('#b-deal').innerHTML = `${t('On deal now')} <span>${r.deal_n}</span>`;
   $('#b-sort').value = B.sort;
   grid.innerHTML = r.products.length ? r.products.map(card).join('') : '';
+  if (typeof Find !== 'undefined') Find.afterList(r);  // this fork: smart search under the title
 }
 // lists by query: shown at once when you come back within LIST_TTL (refreshed behind them after LIST_FRESH), and a
 // category is fetched as soon as you point at or touch its link, so it's usually there by the time you click.

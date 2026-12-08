@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import db as dbmod
-from . import auth, backfill, board, botcheck, catalog, commute, engine, geo, guard, places, reports, stats, trust
+from . import ai, auth, backfill, board, botcheck, catalog, commute, engine, geo, guard, places, reports, stats, trust
 from .images import PHOTO_DIR, photo_path, want as want_photos
 from .chains import BRAND_HE, chain_name, clean_place, walk_in
 
@@ -1436,6 +1436,35 @@ def _places_lists():
 @app.get("/api/places/towns")
 def places_towns(q: str = ""):
     return places.towns(q[:60])
+
+
+# ---------------------------------------------------------------- this fork: find a product from a photo or plain words
+AI_MAX_BODY = 6 * 1024 * 1024
+
+
+@app.get("/api/ai")
+def ai_status():
+    """Whether photo and plain-words search are on here (they need an Anthropic API key on this server)."""
+    return {"on": ai.enabled()}
+
+
+@app.post("/api/identify")
+def identify(request: Request, body: dict = Body(...)):
+    """{text?, image? (data URL)} -> {queries, barcode, label}: search words for the app's own search."""
+    uid()  # signed in, or the household in local mode
+    if int(request.headers.get("content-length") or 0) > AI_MAX_BODY:
+        raise HTTPException(413, "too large")
+    if not ai.enabled():
+        raise HTTPException(404, "not available")
+    text, image = body.get("text"), body.get("image")
+    if (text is not None and not isinstance(text, str)) or (image is not None and not isinstance(image, str)):
+        raise HTTPException(400, "bad request")
+    try:
+        return ai.identify(text=text, image=image)
+    except ai.AIError as e:
+        msg = str(e)
+        code = 429 if msg == "daily limit reached" else 502 if msg.startswith("service") or msg in ("refused", "unreadable answer") else 400
+        raise HTTPException(code, msg) from None
 
 
 @app.get("/api/places/town-names")

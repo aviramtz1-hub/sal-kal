@@ -89,12 +89,28 @@
     el.innerHTML = `<div class="scan-in">
         <video playsinline muted autoplay></video><div class="scan-aim" aria-hidden="true"></div>
         <p class="scan-msg">${t('Point the camera at the barcode')}</p>
-        <button type="button" class="scan-close">${t('Close')}</button></div>`;
+        <div class="scan-btns">${typeof Find !== 'undefined' && Find.isOn() ? `<button type="button" class="scan-photo">${t('No barcode? Identify from the photo')}</button>` : ''}
+        <button type="button" class="scan-close">${t('Close')}</button></div></div>`;
     document.body.appendChild(el);
     const me = dlg = { el, stop: false, stream: null };
     el.querySelector('.scan-close').addEventListener('click', close);
     el.addEventListener('click', e => { if (e.target === el) close(); });
     const msg = el.querySelector('.scan-msg'), video = el.querySelector('video');
+    el.querySelector('.scan-photo')?.addEventListener('click', async e => {
+      // a still of the camera picture, at most 1024px, sent for Claude to recognize the product
+      const w = video.videoWidth, h = video.videoHeight;
+      if (!w || !h) return;
+      const k = Math.min(1, 1024 / Math.max(w, h)), cv = document.createElement('canvas');
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.getContext('2d').drawImage(video, 0, 0, cv.width, cv.height);
+      const shot = cv.toDataURL('image/jpeg', 0.85);
+      me.stop = true;  // no more barcode reading
+      video.pause();
+      e.target.disabled = true;
+      msg.textContent = t('Recognizing the product…');
+      try { await Find.fromImage(shot); close(); }
+      catch (err) { msg.textContent = err.message; e.target.disabled = false; }
+    });
     try {
       me.stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
