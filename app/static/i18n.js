@@ -12,6 +12,9 @@ const locale = () => (LANG === 'he' ? 'he-IL' : 'en-GB');
 const HE = {
   // ---- your places: around one, or on the way between two
   'With club': 'במועדון', 'Without club': 'בלי מועדון',
+  'Scan a barcode': 'סריקת ברקוד', 'Point the camera at the barcode': 'כוונו את המצלמה לברקוד',
+  'No camera access. Allow the camera for this site, or type the barcode in the search box.': 'אין גישה למצלמה. אשרו גישה למצלמה לאתר הזה, או הקלידו את הברקוד בתיבת החיפוש.',
+  'This browser can’t read barcodes. Type the barcode in the search box.': 'הדפדפן הזה לא קורא ברקודים. הקלידו את הברקוד בתיבת החיפוש.',
   'My area': 'האזור שלי', 'Add a town…': 'הוספת עיר…',
   'Around a place': 'סביב מקום', 'On the way': 'בדרך', 'Around': 'סביב', 'Within': 'ברדיוס', 'From': 'מוצא', 'To': 'יעד',
   'Swap': 'החלפת כיוון', 'Off the way': 'סטייה', 'Add a place…': 'הוספת מקום…', 'Add a place': 'הוספת מקום',

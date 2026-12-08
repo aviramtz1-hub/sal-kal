@@ -227,7 +227,7 @@ async def who(request: Request, call_next):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     resp.headers.setdefault("X-Frame-Options", "DENY")
-    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)")
+    resp.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(), payment=(), usb=(), geolocation=(self)")
     resp.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     if public:  # through Cloudflare, always https: browsers never try plain http again
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")

@@ -252,7 +252,7 @@ for inline in re.findall(r"<script>(.*?)</script>", page.decode(), re.S):  # the
     assert "'sha256-" + base64.b64encode(hashlib.sha256(inline.encode()).digest()).decode() + "'" in csp
 assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
 assert h["strict-transport-security"].startswith("max-age=") and h["x-frame-options"] == "DENY"
-assert "camera=()" in h["permissions-policy"] and h["cross-origin-opener-policy"] == "same-origin"
+assert "camera=(self)" in h["permissions-policy"]  # this fork: barcode scanning and h["cross-origin-opener-policy"] == "same-origin"
 assert "content-security-policy" in call("GET", "/", cookie=None)[1]  # the landing page too
 assert "script-src 'none'" in call("GET", "/privacy", cookie=None)[1]["content-security-policy"]
 assert "strict-transport-security" not in call("GET", "/app", ip=None, headers={"host": "sal-kal.com"})[1]
