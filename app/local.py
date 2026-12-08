@@ -53,6 +53,27 @@ os.environ.setdefault("DUMPS_PATH", str(DUMPS))
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(BROWSERS))
 os.environ["SAL_LOCAL"] = "1"
 
+
+def _load_env_file(path):
+    """This fork: KEY=VALUE lines from sal-kal.env in the install folder (e.g. ANTHROPIC_API_KEY for photo search).
+    Lines starting with # are notes; a value already set in the environment wins."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip().strip('"').strip("'")
+        if k.replace("_", "").isalnum() and v:
+            os.environ.setdefault(k, v)
+
+
+ENV_FILE = ROOT / "sal-kal.env"
+_load_env_file(ENV_FILE)
+
 log = logging.getLogger("sal-kal")
 _cfg_lock = threading.Lock()
 DEFAULTS = {"port": 8080, "lan": False, "autostart": True, "phase": "welcome", "last_run": 0, "last_stores": 0,
@@ -483,7 +504,8 @@ def attach(app):
         # elsewhere can't reach Sal-Kal by pointing a domain of its own at 127.0.0.1 (DNS rebinding).
         host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
         ok = host in ("localhost", "127.0.0.1", "::1") or (load()["lan"] and (
-            re.fullmatch(r"[\d.]+", host) or host.endswith(".local") or host == socket.gethostname().lower()))
+            re.fullmatch(r"[\d.]+", host) or host.endswith(".local") or host.endswith(".ts.net")  # this fork: Tailscale names too
+            or host == socket.gethostname().lower()))
         if not ok:
             return JSONResponse({"detail": "unknown host"}, status_code=421)
         if request.method == "GET" and request.url.path in ("/", "/app"):

@@ -398,6 +398,13 @@ async function openCart(id) {
   compareNow();
 }
 
+// this fork: the household shares its carts between phones, so coming back to the app after a while picks up what
+// the other phone added (and the next save doesn't overwrite it with an old copy)
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 10e3 && S.cart.id && S.cartsLoaded) { loadCarts(); openCart(S.cart.id); }
+});
 // A cart is a named collection you put together; you can keep several and switch between them.
 S.carts = [];
 async function loadCarts() {
