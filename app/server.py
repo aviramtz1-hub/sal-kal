@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import db as dbmod
-from . import ai, auth, backfill, board, botcheck, catalog, commute, engine, geo, guard, places, reports, stats, trust
+from . import ai, auth, backfill, board, botcheck, catalog, commute, engine, geo, guard, places, reports, shelf, stats, trust
 from .images import PHOTO_DIR, photo_path, want as want_photos
 from .chains import BRAND_HE, chain_name, clean_place, walk_in
 
@@ -1465,6 +1465,144 @@ def identify(request: Request, body: dict = Body(...)):
         msg = str(e)
         code = 429 if msg == "daily limit reached" else 502 if msg.startswith("service") or msg in ("refused", "unreadable answer") else 400
         raise HTTPException(code, msg) from None
+
+
+# ---------------------------------------------------------------- this fork: shelf signs and receipts ("check at the till")
+def _ai_error(e):
+    msg = str(e)
+    code = 429 if msg == "daily limit reached" else 502 if msg.startswith("service") or msg in ("refused", "unreadable answer") else 400
+    return HTTPException(code, msg)
+
+
+def _photos_in(body, most):
+    """The request's photos (data URLs), checked: [(media, raw bytes)]."""
+    ims = body.get("images") if isinstance(body.get("images"), list) else [body.get("image")]
+    out = []
+    for im in ims[:most]:
+        try:
+            media, b64 = ai.parse_image(im)
+        except ai.AIError as e:
+            raise HTTPException(400, str(e)) from None
+        out.append((media, base64.b64decode(b64), im))
+    if not out:
+        raise HTTPException(400, "no photo")
+    return out
+
+
+def _shelf_near(c):
+    return _near_stores(c) or {}
+
+
+@app.post("/api/shelf/read")
+def shelf_read(request: Request, body: dict = Body(...)):
+    """{image} -> what the sign says, the product it may be, and the chains in your area. Nothing is saved yet
+    except the photo: the user checks the numbers first. Without an API key only the photo is kept (sign: None) and
+    the user types the numbers."""
+    u = uid()
+    (media, raw, im), = _photos_in(body, 1)
+    sign = None
+    if ai.enabled() and not body.get("keep_only"):
+        try:
+            sign = ai.read_sign(im)
+        except ai.AIError as e:
+            raise _ai_error(e) from None
+    c = con()
+    chains = shelf.area_chains(c, _shelf_near(c))
+    found, seen = [], set()
+    for q in ([sign["barcode"]] if sign and sign["barcode"] else []) + (sign["queries"] if sign else []):
+        for hit in search(q, 4):
+            if hit["key"] not in seen:
+                seen.add(hit["key"])
+                found.append({"key": hit["key"], "name": hit.get("name"), "img": hit.get("img")})
+        if len(found) >= 6:
+            break
+    photo = shelf.save_photo(c, u, media, raw)
+    return {"sign": sign, "photo": photo, "products": found[:6], "chains": chains,
+            "chain_id": shelf.guess_chain(sign["chain"], chains) if sign else None}
+
+
+def _shelf_out(c, check, near):
+    if check["status"] == "open":
+        check["published"] = shelf.published(c, check["key"], check["chain_id"], near, check["units"], check["total"],
+                                             check["regular"])
+    return check
+
+
+@app.get("/api/shelf")
+def shelf_list():
+    u, c = uid(), con()
+    near = _shelf_near(c)
+    rows, receipts = shelf.listing(c, u)
+    return {"checks": [_shelf_out(c, r, near) for r in rows], "receipts": receipts,
+            "chains": shelf.area_chains(c, near), "ai": ai.enabled()}
+
+
+@app.post("/api/shelf")
+def shelf_add(body: dict = Body(...)):
+    """Save a sign the user confirmed: {photo, key, name, chain_id, chain_label, regular, units, total, promo_text,
+    valid_from, valid_to, club}."""
+    u, c = uid(), con()
+    photo = body.get("photo")
+    if photo is not None and not (isinstance(photo, str) and shelf.owns(c, u, photo)):
+        raise HTTPException(400, "bad photo")
+    sign = shelf.clean_sign(body)
+    if not sign["name"] and not sign["key"]:
+        raise HTTPException(400, "name the product")
+    if sign["key"] and not c.execute("SELECT 1 FROM products WHERE key=?", (sign["key"],)).fetchone():
+        sign["key"] = None
+    cid = shelf.add(c, u, sign, photo)
+    return _shelf_out(c, shelf.get(c, u, cid), _shelf_near(c))
+
+
+@app.put("/api/shelf/{check_id}")
+def shelf_status(check_id: int, body: dict = Body(...)):
+    u, c = uid(), con()
+    try:
+        n = shelf.set_status(c, u, check_id, body.get("status"))
+    except ValueError:
+        raise HTTPException(400, "bad status") from None
+    if not n:
+        raise HTTPException(404, "not found")
+    return {"ok": True}
+
+
+@app.delete("/api/shelf/{check_id}")
+def shelf_delete(check_id: int):
+    u, c = uid(), con()
+    if not shelf.remove(c, u, check_id):
+        raise HTTPException(404, "not found")
+    return {"ok": True}
+
+
+@app.get("/api/shelf/photo/{name}")
+def shelf_photo(name: str):
+    found = shelf.photo_file(con(), uid(), name)
+    if not found:
+        raise HTTPException(404, "not found")
+    return FileResponse(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.post("/api/shelf/receipt")
+def shelf_receipt(body: dict = Body(...)):
+    """{images: [up to 3 data URLs, top of the receipt first]} -> the receipt read, and each open sign's result."""
+    u, c = uid(), con()
+    if not ai.enabled():
+        raise HTTPException(404, "not available")
+    photos = _photos_in(body, ai.MAX_IMAGES)
+    rows, _ = shelf.listing(c, u)
+    open_checks = [r for r in rows if r["status"] == "open"]
+    try:
+        read = ai.read_receipt([p[2] for p in photos], open_checks)
+    except ai.AIError as e:
+        raise _ai_error(e) from None
+    names = [shelf.save_photo(c, u, media, raw) for media, raw, _ in photos]
+    near = _shelf_near(c)
+
+    def shelf_of(check):  # the chain's usual shelf price at your branches, for units bought beyond the deal
+        p = shelf.published(c, check["key"], check["chain_id"], near, 1, None, None)
+        return p.get("shelf_min") if p.get("shelf_min") == p.get("shelf_max") else None
+    out = shelf.apply_receipt(c, u, read, names, open_checks, shelf_of)
+    return {**out, "receipt": {k: read[k] for k in ("chain", "store", "date", "total", "lines")}}
 
 
 @app.get("/api/places/town-names")
