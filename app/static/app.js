@@ -1602,14 +1602,14 @@ $('#view-product').addEventListener('click', e => {
 
 // ---------------------------------------------------------------- views
 let navs = 0;
-const VIEWS = { '': 'home', s: 'browse', c: 'browse', p: 'product', basket: 'basket' };
+const VIEWS = { '': 'home', s: 'browse', c: 'browse', p: 'product', basket: 'basket', shelf: 'shelf' };
 function route() {
   if (catchShare()) { takeShare(); return; }  // a shared cart's link opened in a running app (it goes home itself)
   navs++;
   const m = location.hash.match(/^#\/([a-z]*)\/?([^?]*)(?:\?(.*))?$/) || [];
   const v = VIEWS[m[1] || ''] || 'home', arg = decodeURIComponent(m[2] || ''), qs = new URLSearchParams(m[3] || '');
   const before = document.body.dataset.view;
-  for (const id of ['home', 'browse', 'product', 'basket']) $(`#view-${id}`).hidden = id !== v;
+  for (const id of ['home', 'browse', 'product', 'basket', 'shelf']) $(`#view-${id}`).hidden = id !== v;
   document.body.dataset.view = v;
   if (before && before !== v) enter($(`#view-${v}`));  // a gentle fade-in for a new page (not for live search updates)
   renderStoreCard(false);  // shows at checkout, hides (with its route) everywhere else
@@ -1625,6 +1625,7 @@ function route() {
     openBrowse();
   }
   if (v === 'product') openProduct(arg);
+  if (v === 'shelf' && typeof Shelf !== 'undefined') Shelf.open();
   markRail();
   if (v === 'basket') { placeMap($('#co-map')); initMap(); renderBasket(); compareNow(); }
   else if (v === 'home') { placeMap($('#home-map')); requestAnimationFrame(sizeMapExt); }
@@ -1636,7 +1637,7 @@ window.addEventListener('hashchange', route);
 // at start-up, before settings and carts arrive: the right page, showing its skeleton (route() fills it in after)
 function showView() {
   const m = location.hash.match(/^#\/([a-z]*)/) || [], v = VIEWS[m[1] || ''] || 'home';
-  for (const id of ['home', 'browse', 'product', 'basket']) $(`#view-${id}`).hidden = id !== v;
+  for (const id of ['home', 'browse', 'product', 'basket', 'shelf']) $(`#view-${id}`).hidden = id !== v;
   document.body.dataset.view = v;
   if (v === 'basket') $('#results').innerHTML = resultsSkeleton();
   if (v === 'home') { $('#biggest').innerHTML = skeletons(6); $('#biggest-wrap').hidden = false; $('#cats').innerHTML = catSkeleton(8); }

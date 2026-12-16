@@ -49,6 +49,9 @@
     <button class="lang-btn wide-only" id="lang-btn" type="button" aria-haspopup="menu" aria-expanded="false"></button>
     <button class="icon wide-only" id="theme-btn" type="button"></button>
     <button class="avatar-btn" id="account-btn" type="button" aria-haspopup="dialog" data-i18n-aria="Your account"></button>
+    <a class="shelf-btn" id="shelf-btn" href="#/shelf" data-i18n-aria="Check at the till" aria-label="Check at the till" data-i18n-title="Check at the till" title="Check at the till">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.8h10v14.4l-1.7-1.1-1.6 1.1-1.7-1.1-1.7 1.1-1.6-1.1L5 17.2z"/><path d="M7.6 6.6h4.8M7.6 9.4h4.8"/><path d="m7.7 12.6 1.5 1.4 3.1-3"/></g></svg>
+    </a>
     <button class="basket-btn" id="basket-btn" type="button" aria-haspopup="dialog">
       <svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.1 8 8.8 4.8M12.9 8 11.2 4.8"/><path d="M3.8 8h12.4l-1.3 6.1a1.8 1.8 0 0 1-1.76 1.42H6.86a1.8 1.8 0 0 1-1.76-1.42z"/><path d="M8.2 10.6v2.4M11.8 10.6v2.4"/></g></svg>
       <span class="label" id="cart-label" data-i18n="Cart">Cart</span><span class="n" id="basket-count"></span>
@@ -109,6 +112,7 @@
 </main>
 
 <main class="product" id="view-product" hidden></main>
+<main class="tillcheck" id="view-shelf" hidden></main>
 
 <main class="shop checkout" id="view-basket" hidden>
   <div class="checkout-head">
@@ -287,6 +291,7 @@
 <script src="/static/app.js"></script>
 <script src="/static/find.js"></script>
 <script src="/static/scan.js"></script>
+<script src="/static/shelf.js"></script>
 <script src="/static/account.js"></script>
 <script src="/static/pwa.js"></script>
 </body>

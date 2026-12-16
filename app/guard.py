@@ -20,6 +20,9 @@ import time
 import weakref
 
 MAX_BODY = 256 * 1024  # the largest real body is a 400-item cart, ~40 KB
+# photos for Claude to read (this fork): a product, a shelf sign, up to 3 parts of a receipt
+PHOTO_PATHS = {"/api/identify", "/api/shelf/read", "/api/shelf/receipt"}
+PHOTO_BODY = 6 * 1024 * 1024
 
 # (requests per second, burst) per visitor and per account; static files and photos are counted apart (a page
 # with a shelf of photos makes dozens at once; Cloudflare caches most of them)
@@ -34,7 +37,8 @@ HEAVY = ("/api/compare", "/api/browse", "/api/category/", "/api/deals", "/api/hi
 BUDGET = {"ip": (0.5, 120.0), "user": (0.35, 90.0)}  # an address: at most half the server, after a 2-minute burst
 # Calls that mostly wait on an outside service (routes, opening hours, address lookups, sign-in) aren't charged by the
 # clock: they have per-account limits of their own and site-wide budgets (outside()).
-WAITS = ("/api/store/", "/api/places/locate", "/api/places/reverse", "/api/drive", "/api/way/trip")
+WAITS = ("/api/store/", "/api/places/locate", "/api/places/reverse", "/api/drive", "/api/way/trip",
+         "/api/identify", "/api/shelf/read", "/api/shelf/receipt")  # these wait on Claude
 HEAVY_SLOTS = 4      # run at once, site-wide (Python runs one at a time anyway: more would only queue inside)
 HEAVY_WAIT = 20.0    # seconds a heavy request may wait for its turn before "busy" (the page compares every cart at once)
 
@@ -215,7 +219,8 @@ class Door:
             length = int(h.get(b"content-length") or 0)
         except ValueError:
             return await _plain(send, 400, "bad content-length")
-        if length > MAX_BODY:
+        most = PHOTO_BODY if scope["path"] in PHOTO_PATHS and scope["method"] == "POST" else MAX_BODY
+        if length > most:
             return await _plain(send, 413, "request too large")
         ip = h.get(b"cf-connecting-ip")
         ip = ip.decode("latin-1")[:64] if ip is not None else None
@@ -237,7 +242,7 @@ class Door:
                             return False  # the client went away
                         chunks.append(m.get("body", b""))
                         size += len(chunks[-1])
-                        if size > MAX_BODY:
+                        if size > most:
                             return None
                         if not m.get("more_body"):
                             return True
