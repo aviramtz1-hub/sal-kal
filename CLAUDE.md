@@ -76,6 +76,15 @@ reads it. This happened on 2026-11-06 at 17:10 to 1,024 files that `rsync -a` co
 -t. Any copy by hand: no -a/-t/-p (`rsync -r --chmod=F0640 --chown=sal:sal`). -p also resets a folder's mode, which
 narrows its ACL mask, so salrelay lost write access to SuperPharm; fix it with `setfacl -m u:salrelay:rwx`.
 
+## This fork: cloud hosting (2026-12-18, per Aviram: no home PC, no Tailscale)
+`deploy/cloud/`: oracle-init.sh (cloud-init pasted into an Oracle Always Free A1 VM in il-jerusalem-1; writes
+/etc/sal-kal/config, clones the private repo with a read-only token) -> setup.sh (root, idempotent: Caddy from its apt
+repo, iptables 80/443, DuckDNS or <ip>.sslip.io, `app/install/install.sh` with SAL_KAL_NO_START=1 into
+/srv/sal-kal/home as user salkal, `sal-kal.service` = `app.local serve` on 127.0.0.1:8080 with SAL_PUBLIC_URL) and
+the Caddyfile (household password form -> `sal_pass` cookie for a year; /static, /sw.js, icons open). update.sh
+(sal-kal-update.timer, nightly) pulls main and reruns setup.sh when it changed. local.py: SAL_PUBLIC_URL = the one
+outside Host allowed, no autostart/Wi-Fi/uninstall. Super-Pharm blocks datacenter IPs. Guide: INSTALL-CLOUD-HE.md.
+
 ## File formats learned (from real samples in OpenIsraeliSupermarkets/israeli-supermarket-parsers/resources/xml)
 - Names: `PriceFull<chainid13>-<store>-<YYYYMMDDHHMM>.gz|.xml`, also `Stores…`, `PromoFull…`, `Price…`, `Promo…`;
   some prefixed `NULL`; Wolt uses `PromoFull<chain>-000-038-20260217-000027`. Files may be gzip, zip or plain; some ISO-8859-8/UTF-16.

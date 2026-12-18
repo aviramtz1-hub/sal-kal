@@ -71,7 +71,10 @@
       if (p.error) err.querySelector('p').textContent = (ERRORS[p.error] || (() => t('משהו השתבש:', 'Something went wrong:') + ' ' + p.error))();
     }
     if (ph === 'ready') {
-      $('#addr').textContent = S.url.replace(/^http:\/\//, '');
+      $('#addr').textContent = S.url.replace(/^https?:\/\//, '');
+      // this fork: on the cloud server there's no computer to start with, no Wi-Fi switch and nothing to remove
+      $$('.settings, .remove').forEach(el => { el.hidden = !!S.cloud; });
+      $('#where-icon').parentElement.hidden = !!S.cloud;
       $('#where-icon').textContent = (ICON[S.os] || ICON.linux)();
       $('#last-run').textContent = S.running ? t('מתעדכן עכשיו…', 'updating now…') : ago(S.last_run);
       $('#cover').textContent = t(`${num(S.covered)} סניפים`, `${num(S.covered)} stores`);

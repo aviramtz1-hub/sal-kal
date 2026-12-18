@@ -1,0 +1,56 @@
+# Sal-Kal's door on the cloud server (deploy/cloud/setup.sh fills in {SAL_DOMAIN} and {SAL_PASSWORD}).
+# https with a free certificate; the app only for a browser that knows the household password: typed once in the
+# form below (or opened with ?key=<password>), it is kept as a cookie for a year. Only the app's public files
+# (the open-source scripts, styles, icons and install manifest, which browsers fetch without cookies) skip it.
+{SAL_DOMAIN} {
+	encode zstd gzip
+	header {
+		-Server
+	}
+
+	@open path /static/* /sw.js /favicon.ico /apple-touch-icon.png /apple-touch-icon-precomposed.png /robots.txt
+	handle @open {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	@login query key={SAL_PASSWORD}
+	handle @login {
+		header Set-Cookie "sal_pass={SAL_PASSWORD}; Max-Age=31536000; Path=/; Secure; HttpOnly; SameSite=Lax"
+		redir * / 303
+	}
+
+	@member header_regexp Cookie (^|;\s*)sal_pass={SAL_PASSWORD}(;|$)
+	handle @member {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle /api/* {
+		respond "password needed" 401
+	}
+
+	handle {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control no-store
+		respond <<HTML
+			<!doctype html>
+			<html lang="he" dir="rtl"><head><meta charset="utf-8">
+			<meta name="viewport" content="width=device-width,initial-scale=1">
+			<meta name="robots" content="noindex">
+			<title>סל קל</title>
+			<style>
+			body{margin:0;min-height:100vh;display:grid;place-items:center;background:#EEF0EC;color:#1C2321;font:17px system-ui,sans-serif}
+			form{display:grid;gap:12px;width:min(320px,88vw)}
+			h1{margin:0 0 4px;font-size:26px}
+			input,button{font:inherit;padding:12px 14px;border-radius:10px;border:1px solid #1C2321;min-height:48px;box-sizing:border-box}
+			button{background:#FFD23F;font-weight:600;cursor:pointer}
+			@media (prefers-color-scheme:dark){body{background:#151a18;color:#e8ebe7}input{background:#222926;color:#e8ebe7;border-color:#e8ebe7}}
+			</style></head><body>
+			<form method="get" action="/">
+			<h1>סל קל</h1>
+			<label for="k">סיסמת הבית</label>
+			<input id="k" name="key" type="password" dir="ltr" autocomplete="current-password" required autofocus>
+			<button type="submit">כניסה</button>
+			</form></body></html>
+			HTML 401
+	}
+}

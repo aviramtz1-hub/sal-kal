@@ -72,6 +72,9 @@ step 4 "Components (about 100 MB)"
 
 rm -rf "$ROOT/cache"   # the download cache: 200+ MB nothing needs again
 
+# this fork: the cloud server (deploy/cloud) runs it as a system service instead of a desktop app
+if [ -n "${SAL_KAL_NO_START:-}" ]; then printf '%sInstalled.%s\n' "$B" "$N"; return 0; fi
+
 step 5 "Starting"
 trap - ERR
 cd "$ROOT/app"

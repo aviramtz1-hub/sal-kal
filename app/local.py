@@ -25,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -52,6 +53,11 @@ os.environ.setdefault("BASKET_DB", str(DATA / "basket.db"))
 os.environ.setdefault("DUMPS_PATH", str(DUMPS))
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(BROWSERS))
 os.environ["SAL_LOCAL"] = "1"
+# This fork: on a cloud server (deploy/cloud) the household reaches it at a public https address behind Caddy, which
+# also asks for the household's password. Set, it is the one outside name the app answers, and there's no desktop to
+# start, no Wi-Fi switch and no "remove from this computer".
+PUBLIC_URL = os.environ.get("SAL_PUBLIC_URL", "").strip().rstrip("/")
+CLOUD = bool(PUBLIC_URL)
 
 
 def _load_env_file(path):
@@ -99,6 +105,8 @@ def save(**kw):
 
 
 def url(cfg=None, path=""):
+    if CLOUD:
+        return PUBLIC_URL + path
     return f"http://localhost:{(cfg or load())['port']}{path}"
 
 
@@ -489,7 +497,7 @@ def state():
             "autostart": cfg["autostart"], "os": SYSTEM, "folder": str(ROOT), "onboarded": onboarded,
             "places": len(_places(p)), "covered": len(cfg["covered"]), "stores": stores, "products": products,
             "last_run": cfg["last_run"], "next_run": cfg["last_run"] + EVERY_H * 3600 if cfg["last_run"] else None,
-            "disk": _disk()}
+            "disk": _disk(), "cloud": CLOUD}
 
 
 def attach(app):
@@ -505,7 +513,7 @@ def attach(app):
         host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
         ok = host in ("localhost", "127.0.0.1", "::1") or (load()["lan"] and (
             re.fullmatch(r"[\d.]+", host) or host.endswith(".local") or host.endswith(".ts.net")  # this fork: Tailscale names too
-            or host == socket.gethostname().lower()))
+            or host == socket.gethostname().lower())) or (CLOUD and host == urllib.parse.urlsplit(PUBLIC_URL).hostname)
         if not ok:
             return JSONResponse({"detail": "unknown host"}, status_code=421)
         if request.method == "GET" and request.url.path in ("/", "/app"):
@@ -544,6 +552,8 @@ def attach(app):
     @app.put("/api/local/settings")
     async def put_settings(request: Request):
         body = await request.json()
+        if CLOUD:   # the server's service starts itself and listens only for Caddy
+            return state()
         out = {}
         if isinstance(body.get("autostart"), bool):
             out["autostart"] = body["autostart"]
@@ -559,6 +569,8 @@ def attach(app):
     @app.post("/api/local/uninstall")
     async def post_uninstall(request: Request):
         body = await request.json()
+        if CLOUD:
+            raise HTTPException(403, "cloud")
         if body.get("confirm") != "uninstall":
             raise HTTPException(400, "confirm")
         threading.Timer(1.0, uninstall, kwargs={"keep_data": bool(body.get("keep_data"))}).start()
