@@ -76,7 +76,7 @@ step 5 "Starting"
 trap - ERR
 cd "$ROOT/app"
 "$ROOT/venv/bin/python" -m app.local install || fail "it didn't start. Its log: $ROOT/data/sal-kal.log"
-printf '%sThe setup page opened in your browser. You can close this window.%s\n\n' "$B" "$N"
+[ -n "${SAL_ANDROID:-}" ] || printf '%sThe setup page opened in your browser. You can close this window.%s\n\n' "$B" "$N"
 }
 
 main "$@"

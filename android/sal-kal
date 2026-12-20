@@ -1,0 +1,32 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Sal-Kal on this phone (installed by android/install-termux.sh).
+#   sal-kal [open]   start it if needed and open it in the browser
+#   sal-kal start    start it in the background        sal-kal stop     stop it
+#   sal-kal status   running or not                     sal-kal log      the last lines of its log
+BOX=salkal
+ROOTFS="$PREFIX/var/lib/proot-distro/containers/$BOX/rootfs"
+APP=/root/.local/share/sal-kal                       # inside the container
+DATA="$ROOTFS$APP/data"
+
+port() { grep -o '"port": *[0-9]*' "$DATA/local.json" 2>/dev/null | grep -o '[0-9]*$' || echo 8080; }
+alive() { curl -fs -m 2 "http://127.0.0.1:$(port)/api/local/state" >/dev/null 2>&1; }
+
+start() {
+  alive && return 0
+  [ -x "$ROOTFS$APP/venv/bin/python" ] || { echo "סל קל לא מותקן. הריצו: bash sal-kal/android/install-termux.sh"; return 1; }
+  termux-wake-lock 2>/dev/null || true   # keeps Android from putting it to sleep (Termux shows a notification)
+  # --no-kill-on-exit: a restart (after a settings change) starts a new runner and then the old one exits
+  proot-distro login "$BOX" -d --no-kill-on-exit -e SAL_ANDROID=1 -w "$APP/app" -- \
+    "$APP/venv/bin/python" -m app.local serve
+  for _ in $(seq 1 90); do alive && return 0; sleep 1; done
+  echo "סל קל לא עלה. הלוג:"; tail -n 20 "$DATA/sal-kal.log" 2>/dev/null; return 1
+}
+
+case "${1:-open}" in
+  open)   start && termux-open-url "http://localhost:$(port)/" && echo "סל קל פתוח: http://localhost:$(port)" ;;
+  start)  start ;;
+  stop)   proot-distro kill "$BOX" >/dev/null 2>&1; termux-wake-unlock 2>/dev/null; echo "סל קל נעצר" ;;
+  status) if alive; then echo "סל קל רץ: http://localhost:$(port)"; else echo "סל קל לא רץ"; fi ;;
+  log)    tail -n "${2:-40}" "$DATA/sal-kal.log" ;;
+  *)      sed -n '2,6p' "$0" ;;
+esac
