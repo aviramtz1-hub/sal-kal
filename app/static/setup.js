@@ -39,6 +39,7 @@
     mac: () => t('Launchpad או ⌘ רווח › ״Sal-Kal״', 'Launchpad, or ⌘ Space › “Sal-Kal”'),
     windows: () => t('הסמל Sal-Kal בשולחן העבודה או בתפריט התחל', 'The Sal-Kal icon on the desktop or in the Start menu'),
     linux: () => t('Sal-Kal בתפריט היישומים', 'Sal-Kal in the apps menu'),
+    android: () => t('הסמל סל קל במסך הבית, או ב-Termux: ‏sal-kal', 'The Sal-Kal icon on the home screen, or in Termux: sal-kal'),
   };
   const ERRORS = {
     'no-stores': () => t('לא הצלחנו להוריד את רשימות הסניפים. כדאי לבדוק את החיבור לאינטרנט.', 'Couldn’t download the store lists. Check the internet connection.'),
@@ -77,6 +78,8 @@
       $('#cover').textContent = t(`${num(S.covered)} סניפים`, `${num(S.covered)} stores`);
       $('#update-now').disabled = S.running;
       $('#autostart').checked = S.autostart;
+      $('#autostart').closest('.row').hidden = S.os === 'android';   // the phone: Termux starts it (android/sal-kal)
+      $('#lan').closest('.row').hidden = S.os === 'android';
       $('#lan').checked = S.lan;
       $('.lan-url').hidden = !S.lan_url;
       $('#lan-url').textContent = S.lan_url || '';

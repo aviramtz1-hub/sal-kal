@@ -38,6 +38,9 @@ CONFIG = DATA / "local.json"
 PIDFILE = DATA / "runner.pid"
 LOGFILE = DATA / "sal-kal.log"
 SYSTEM = {"Darwin": "mac", "Windows": "windows"}.get(platform.system(), "linux")
+# On an Android phone (android/install-termux.sh): Linux inside Termux's proot-distro. No browser to install (no chain
+# at 1.0.19 launches one), no icon or start-at-login here: the Termux side starts it, opens it and keeps it awake.
+ANDROID = bool(os.environ.get("SAL_ANDROID"))
 NAME = "Sal-Kal"
 LABEL = "com.sal-kal.local"          # launchd label / systemd unit stem
 PORTS = range(8080, 8100)
@@ -279,7 +282,7 @@ class Pipeline:
         self.running = True
         self._set(error=None, warning=None)
         cfg = load()
-        if not cfg["browser"]:
+        if not cfg["browser"] and not ANDROID:
             self._step("browser")
             code, tail = _py("-m", "playwright", "install", "--only-shell", "chromium", timeout=1800)
             if code == 0:
@@ -486,7 +489,7 @@ def state():
         stores = products = 0
     return {"phase": cfg["phase"], "progress": pipeline.state(), "running": pipeline.running,
             "url": url(cfg), "lan": cfg["lan"], "lan_url": lan_url(cfg) if cfg["lan"] else None,
-            "autostart": cfg["autostart"], "os": SYSTEM, "folder": str(ROOT), "onboarded": onboarded,
+            "autostart": cfg["autostart"], "os": "android" if ANDROID else SYSTEM, "folder": str(ROOT), "onboarded": onboarded,
             "places": len(_places(p)), "covered": len(cfg["covered"]), "stores": stores, "products": products,
             "last_run": cfg["last_run"], "next_run": cfg["last_run"] + EVERY_H * 3600 if cfg["last_run"] else None,
             "disk": _disk()}
@@ -792,6 +795,8 @@ def _systemd_user():
 
 def set_autostart(on):
     """Start Sal-Kal when you sign in to this computer (so prices stay current), or not."""
+    if ANDROID:
+        return
     py, app_dir = str(sys.executable), str(APP_DIR)
     if SYSTEM == "mac":
         f = _mac_agent()
@@ -954,6 +959,9 @@ def install():
     DATA.mkdir(parents=True, exist_ok=True)
     cfg = load()
     stop()
+    if ANDROID:   # android/sal-kal starts it in the background and opens the phone's browser
+        print("\n  Sal-Kal is installed.\n")
+        return
     shortcuts()
     set_autostart(cfg["autostart"])
     if ensure_running():
