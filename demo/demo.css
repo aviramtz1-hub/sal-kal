@@ -1,0 +1,5 @@
+.demo-bar{background:#1C2321;color:#fff;text-align:center;font-size:13.5px;line-height:1.35;padding:7px 12px}
+#near-btn,.pw-tag,#store-card,.where-mode [data-area=route],.foot-links a[href^="/"],.acc-legal,.scrim+.gate,#map-wrap,#freshness,[data-cart=share]{display:none!important}
+.demo-acts{flex-wrap:wrap}
+.ph:has(+img){display:none}
+.foot-links{font-size:0}.foot-links>*{font-size:13px;margin-inline-end:6px}

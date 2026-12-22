@@ -72,6 +72,7 @@ const otherClub = v => {
   if (!v || v.total_club == null || v.total_plain == null || v.total_plain - v.total_club < 0.005) return null;
   return S.prefs.club ? { label: t('Without club'), total: v.total_plain } : { label: t('With club'), total: v.total_club };
 };
+const clubText = v => { const o = otherClub(v); return o ? ` · ${o.label} ${money(o.total)}` : ''; };  // where the text is escaped
 const clubNote = v => { const o = otherClub(v); return o ? `<span class="club-alt">${esc(o.label)} <b class="num">${money(o.total)}</b></span>` : ''; };
 const lineClub = l => {
   if (l?.status !== 'ok' || l.cost_club == null || l.cost_plain - l.cost_club < 0.005) return '';
@@ -1764,7 +1765,7 @@ async function fillDrive(root = $('#results')) {
 function facts(c, skipHeadline) {
   const o = c.online, s = c.in_store, out = [], n = nCompared();
   const of = v => v.complete || !n ? '' : ` · ${t('{a} of {n}', { a: v.covered, n })}`;  // a total over only some products says so
-  if (s && !(skipHeadline && !delivery())) out.push([t('In store'), money(s.total) + of(s) + clubNote(s)]);
+  if (s && !(skipHeadline && !delivery())) out.push([t('In store'), money(s.total) + of(s) + clubText(s)]);
   if (!o) { out.push(['', t('No online shop in the price files'), true]); return out; }
   out.push([t('Groceries online'), money(o.total) + of(o)]);
   if (!o.area_confirmed) out.push(['', t('Delivery area not confirmed'), true]);
